@@ -7,7 +7,7 @@ from time import sleep
 
 import cv2
 import numpy as np
-from PIL import Image, ImageGrab
+from PIL import Image, ImageGrab, ImageOps
 from tesserocr import PyTessBaseAPI, PSM, OEM
 
 from poker.tools.helper import memory_cache, get_dir
@@ -66,8 +66,28 @@ def get_ocr_float(img_orig, fast=False):
     return get_ocr_number(img_orig, fast)
 
 
+
+def equalize_for_ocr(img):
+    """Illuminate-equalize image for OCR (mirrors KZ kz_ocr_nav preprocessing).
+
+    Converts to grayscale, applies PIL ImageOps.autocontrast with cutoff=2 to
+    normalize uneven table illumination, then back to RGB. Fail-open: returns
+    the original image unchanged if PIL/ImageOps raises, so OCR never breaks
+    because of preprocessing.
+    """
+    try:
+        g = img.convert("L")
+        g = ImageOps.autocontrast(g, cutoff=2)
+        return g.convert("RGB")
+    except Exception:
+        log.exception("equalize_for_ocr failed, using original image")
+        return img
+
+
 def prepareImage(img_orig, binarize=True, threshold=76):
     """Prepare image for OCR"""
+
+    img_orig = equalize_for_ocr(img_orig)
 
     def binarize_array_opencv(image, threshold):
         """Binarize image from gray channel with 76 as threshold"""
